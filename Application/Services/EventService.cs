@@ -31,7 +31,8 @@ namespace MyEventApi.Application.Services
                 Description = request.Description,
                 Date = DateTime.SpecifyKind(request.Date, DateTimeKind.Utc),
                 Price = request.Price,
-                MaxAttendees = request.MaxAttendees
+                MaxAttendees = request.MaxAttendees,
+                DiscountPercentage = request.DiscountPercentage ?? 0
             };
 
             await _eventRepository.CreateEvent(eventEntity);

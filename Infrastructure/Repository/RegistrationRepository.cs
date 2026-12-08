@@ -4,6 +4,8 @@ using MyEventApi.Core.Entities;
 using MyEventApi.Core.Enums;
 using MyEventApi.Core.Interfaces;
 using MyEventApi.Infrastructure.Data;
+using Npgsql;
+using System.Text.RegularExpressions;
 
 namespace MyEventApi.Infrastructure.Repository
 {
@@ -21,10 +23,36 @@ namespace MyEventApi.Infrastructure.Repository
             return await _context.Registrations.Where(r => r.EventId == eventId && r.Status != ERegistrationStatus.Cancelled).CountAsync();
         }
 
-        public async Task addRegistration(RegistrationEntity registration)
+        public async Task<bool> HasActiveRegistrationByEventAndPhone(Guid eventId, string phone)
+        {
+            var registeredPhones = await _context.Registrations
+                .Where(r =>
+                r.EventId == eventId &&
+                r.Status != ERegistrationStatus.Cancelled)
+                .Select(r => r.Phone)
+                .ToListAsync();
+
+            return registeredPhones.Any(registeredPhone =>
+                Regex.Replace(registeredPhone, @"\D", string.Empty) == phone);
+        }
+
+        public async Task<bool> TryAddRegistration(RegistrationEntity registration)
         {
             await _context.Registrations.AddAsync(registration);
-            await _context.SaveChangesAsync();  
+
+            try
+            {
+                await _context.SaveChangesAsync();
+                return true;
+            }
+            catch (DbUpdateException exception) when (
+                exception.InnerException is PostgresException postgresException &&
+                postgresException.SqlState == PostgresErrorCodes.UniqueViolation &&
+                postgresException.ConstraintName == "IX_Registrations_EventId_Phone_Active")
+            {
+                _context.Entry(registration).State = EntityState.Detached;
+                return false;
+            }
         }
 
         public async Task UpdateRegistration(RegistrationEntity registration)
@@ -57,13 +85,9 @@ namespace MyEventApi.Infrastructure.Repository
                 .ToListAsync();
         }
 
-        public async Task<bool> IsMemberFiorella(string email)
+        public async Task<bool> IsMemberFiorellaByPhone(string phone)
         {
-            return await _context.Registrations
-                .Include(r => r.Event) 
-                .AnyAsync(r => r.Email == email
-                           && r.Status == ERegistrationStatus.Confirmed
-                           && r.Event.Date < DateTime.UtcNow); 
+            return await _context.FiorellaMembers.AnyAsync(member => member.Phone == phone);
         }
     }
 }

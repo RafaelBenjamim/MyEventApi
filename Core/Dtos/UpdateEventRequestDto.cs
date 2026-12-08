@@ -1,4 +1,6 @@
-﻿namespace MyEventApi.Core.Dtos
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace MyEventApi.Core.Dtos
 {
     public class UpdateEventRequestDto
     {
@@ -9,6 +11,7 @@
         public int MaxAttendees { get; set; }
         public string? Location { get; set; }
         public string? ImageUrl { get; set; }
-       public decimal DiscountPercentage { get; set; }
+        [Range(0, 100)]
+        public decimal DiscountPercentage { get; set; }
     }
 }

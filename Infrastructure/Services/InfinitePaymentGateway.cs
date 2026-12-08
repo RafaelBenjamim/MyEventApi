@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using MyEventApi.Core.Entities;
 using MyEventApi.Core.Interfaces;
 using MyEventApi.Core.Results;
+using MyEventApi.Core.Dtos;
 using Microsoft.Extensions.Configuration;
 
 namespace MyEventApi.Infrastructure.Services
@@ -13,6 +14,7 @@ namespace MyEventApi.Infrastructure.Services
         private readonly HttpClient _httpClient;
         private readonly string _webhookUrl;
         private readonly string _frontUrl;
+        private readonly Uri _paymentCheckUri;
 
         public InfinitePayPaymentGateway(HttpClient httpClient, IConfiguration configuration)
         {
@@ -21,6 +23,8 @@ namespace MyEventApi.Infrastructure.Services
                 ?? throw new InvalidOperationException("InfinitePay:WebhookUrl não configurado.");
             _frontUrl = configuration["InfinitePay:FrontUrl"]
                 ?? throw new InvalidOperationException("InfinitePay:FrontUrl não configurado.");
+            _paymentCheckUri = new Uri(configuration["InfinitePay:PaymentCheckUrl"]
+                ?? throw new InvalidOperationException("InfinitePay:PaymentCheckUrl não configurado."));
         }
 
         public async Task<PaymentChargeResult> CreateCharge(
@@ -44,7 +48,7 @@ namespace MyEventApi.Infrastructure.Services
                     new
                     {
                         quantity = 1,
-                        price = (int)(amount * 100),
+                        price = decimal.ToInt32(decimal.Round(amount * 100m, 0, MidpointRounding.AwayFromZero)),
                         description = description
                     }
                 },
@@ -75,11 +79,53 @@ namespace MyEventApi.Infrastructure.Services
                 ExternalId = orderId.ToString()
             };
         }
+
+        public async Task<PaymentVerificationResult> VerifyPayment(StoreEntity store, PaymentWebhookRequestDto request)
+        {
+            if (string.IsNullOrWhiteSpace(store.InfinitePayHandle))
+                throw new InvalidOperationException("Esta loja não tem o InfiniteTag configurado.");
+
+            if (string.IsNullOrWhiteSpace(request.OrderNsu) ||
+                string.IsNullOrWhiteSpace(request.TransactionNsu) ||
+                string.IsNullOrWhiteSpace(request.ReceiptUrl))
+                throw new InvalidOperationException("O webhook não contém os identificadores necessários para validar o pagamento.");
+
+            var payload = new
+            {
+                handle = store.InfinitePayHandle,
+                order_nsu = request.OrderNsu,
+                transaction_nsu = request.TransactionNsu,
+                receipt_url = request.ReceiptUrl
+            };
+
+            using var response = await _httpClient.PostAsJsonAsync(
+                _paymentCheckUri,
+                payload);
+
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("Não foi possível validar o pagamento diretamente com a InfinitePay.");
+
+            var verification = await response.Content.ReadFromJsonAsync<InfinitePayPaymentCheckResponse>();
+            return new PaymentVerificationResult
+            {
+                IsPaid = verification?.Success == true,
+                PaidAmountCents = verification?.PaidAmount ?? 0
+            };
+        }
     }
 
     internal class InfinitePayLinkResponse
     {
         [JsonPropertyName("url")]
         public string PaymentUrl { get; set; } = string.Empty;
+    }
+
+    internal class InfinitePayPaymentCheckResponse
+    {
+        [JsonPropertyName("success")]
+        public bool Success { get; set; }
+
+        [JsonPropertyName("paid_amount")]
+        public int PaidAmount { get; set; }
     }
 }

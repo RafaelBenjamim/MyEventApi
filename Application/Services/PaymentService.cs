@@ -2,8 +2,6 @@
 using MyEventApi.Core.Entities;
 using MyEventApi.Core.Enums;
 using MyEventApi.Core.Interfaces;
-using MyEventApi.Infrastructure.Repository;
-using System.Diagnostics;
 
 namespace MyEventApi.Application.Services
 {
@@ -13,17 +11,23 @@ namespace MyEventApi.Application.Services
         private readonly IPaymentRepository _paymentRepository;
         private readonly IEmailService _emailService;
         private readonly IEventRepository _eventRepository;
+        private readonly IStoreRepository _storeRepository;
+        private readonly IPaymentGatewayFactory _gatewayFactory;
 
         public PaymentService(
             IRegistrationRepository registrationRepository,
             IPaymentRepository paymentRepository,
             IEmailService emailService,
-            IEventRepository eventRepository)
+            IEventRepository eventRepository,
+            IStoreRepository storeRepository,
+            IPaymentGatewayFactory gatewayFactory)
         {
             _registrationRepository = registrationRepository;
             _paymentRepository = paymentRepository;
             _emailService = emailService;
             _eventRepository = eventRepository;
+            _storeRepository = storeRepository;
+            _gatewayFactory = gatewayFactory;
         }
 
         public async Task HandleWebhook(PaymentWebhookRequestDto request)
@@ -39,21 +43,37 @@ namespace MyEventApi.Application.Services
             if (registration.Status != ERegistrationStatus.Pending)
                 return;
 
-                registration.Status = ERegistrationStatus.Confirmed;
-                await _registrationRepository.UpdateRegistration(registration);
-
-                var payment = new PaymentEntity
-                {
-                    Id = Guid.NewGuid(),
-                    RegistrationId = registration.Id,
-                    AmountPaid = request.PaidAmount / 100m,  
-                    GatewayStatus = request.Status,
-                    TransactionId = request.TransactionNsu,
-                    ConfirmedAt = DateTime.UtcNow
-                };
-                await _paymentRepository.AddPayment(payment);
-
             var eventDetails = await _eventRepository.GetById(registration.EventId);
+            if (eventDetails is null)
+                throw new InvalidOperationException("Evento da inscrição não encontrado.");
+
+            var store = await _storeRepository.GetByIdStore(eventDetails.StoreId);
+            if (store?.PaymentProvider is null)
+                throw new InvalidOperationException("A loja não possui provedor de pagamento configurado.");
+
+            var gateway = _gatewayFactory.GetGateway(store.PaymentProvider.Value);
+            var verification = await gateway.VerifyPayment(store, request);
+            var expectedAmountCents = decimal.ToInt32(decimal.Round(
+                registration.FinalPrice * 100m,
+                0,
+                MidpointRounding.AwayFromZero));
+
+            if (!verification.IsPaid || verification.PaidAmountCents != expectedAmountCents)
+                throw new InvalidOperationException("O pagamento não foi confirmado pela InfinitePay ou o valor não corresponde à inscrição.");
+
+            var payment = new PaymentEntity
+            {
+                Id = Guid.NewGuid(),
+                RegistrationId = registration.Id,
+                AmountPaid = verification.PaidAmountCents / 100m,
+                GatewayStatus = "Verified",
+                TransactionId = request.TransactionNsu,
+                ConfirmedAt = DateTime.UtcNow
+            };
+
+            var confirmed = await _paymentRepository.TryConfirmRegistrationPayment(registration.Id, payment);
+            if (!confirmed)
+                return;
 
             if(eventDetails is not null)
             {

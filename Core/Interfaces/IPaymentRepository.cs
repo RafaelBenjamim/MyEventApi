@@ -4,6 +4,6 @@ namespace MyEventApi.Core.Interfaces
 {
     public interface IPaymentRepository
     {
-        Task AddPayment(PaymentEntity payment);
+        Task<bool> TryConfirmRegistrationPayment(Guid registrationId, PaymentEntity payment);
     }
 }

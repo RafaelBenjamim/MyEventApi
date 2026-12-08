@@ -2,6 +2,7 @@
 using MyEventApi.Core.Entities;
 using MyEventApi.Core.Enums;
 using MyEventApi.Core.Interfaces;
+using System.Text.RegularExpressions;
 
 namespace MyEventApi.Application.Services
 {
@@ -29,6 +30,13 @@ namespace MyEventApi.Application.Services
             if (eventEntity == null)
                 throw new InvalidOperationException("Evento não encontrado!");
 
+            var phone = Regex.Replace(request.Phone ?? string.Empty, @"\D", string.Empty);
+            if (phone.Length is < 10 or > 15)
+                throw new InvalidOperationException("Informe um telefone válido com DDI e DDD, se aplicável.");
+
+            if (await _registrationRepository.HasActiveRegistrationByEventAndPhone(request.EventId, phone))
+                throw new InvalidOperationException("Este telefone já possui uma inscrição ativa para este evento.");
+
             var activeCount = await _registrationRepository.CountActiveByEvent(request.EventId);
 
             if(activeCount >= eventEntity.MaxAttendees)
@@ -46,16 +54,11 @@ namespace MyEventApi.Application.Services
             var hasDiscount = false;
             var finalPrice = eventEntity.Price;
 
-            if (eventEntity.DiscountPercentage !=  null )
+            if (eventEntity.DiscountPercentage > 0 && await _registrationRepository.IsMemberFiorellaByPhone(phone))
             {
-                var returnCustomer = await _registrationRepository.IsMemberFiorella(request.Email);
-
-                if (returnCustomer != null) 
-                {
-                    hasDiscount = true;
-                    var discount = eventEntity.Price * (eventEntity.DiscountPercentage / 100);
-                    finalPrice = eventEntity.Price - discount;
-                }
+                hasDiscount = true;
+                var discount = eventEntity.Price * (eventEntity.DiscountPercentage / 100);
+                finalPrice = eventEntity.Price - discount;
             }
 
             var registration = new RegistrationEntity
@@ -64,14 +67,18 @@ namespace MyEventApi.Application.Services
                 EventId = request.EventId,
                 Name = request.Name,
                 Email = request.Email,
-                Phone = request.Phone,
+                Phone = phone,
                 Status = ERegistrationStatus.Pending,
                 HasDiscount = hasDiscount,
                 DiscountPercentage = hasDiscount ? eventEntity.DiscountPercentage : 0,
                 FinalPrice = finalPrice,
-                AgreedToTerms = request.AgreedToTerms
+                AgreedToTerms = request.AgreedToTerms,
+                BirthDate = request.BirthDate,
+                InstagramUser = request.InstagramUser,
+                FoodAllergies = request.FoodAllergies
             };
-            await _registrationRepository.addRegistration(registration);
+            if (!await _registrationRepository.TryAddRegistration(registration))
+                throw new InvalidOperationException("Este telefone já possui uma inscrição ativa para este evento.");
 
             var gateway = _gatewayFactory.GetGateway(store.PaymentProvider.Value);
             var charge = await gateway.CreateCharge(store, finalPrice, eventEntity.Title, registration.Id, request.Name, request.Email, request.Phone);

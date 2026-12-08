@@ -65,6 +65,24 @@ namespace MyEventApi.Migrations
                     b.ToTable("Events");
                 });
 
+            modelBuilder.Entity("MyEventApi.Core.Entities.FiorellaMemberEntity", b =>
+                {
+                    b.Property<string>("Phone")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Phone");
+
+                    b.ToTable("FiorellaMembers", t =>
+                        {
+                            t.HasCheckConstraint("CK_FiorellaMembers_Phone_DigitsOnly", "\"Phone\" ~ '^[0-9]+$'");
+                        });
+                });
+
             modelBuilder.Entity("MyEventApi.Core.Entities.PaymentEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -106,6 +124,9 @@ namespace MyEventApi.Migrations
                     b.Property<bool>("AgreedToTerms")
                         .HasColumnType("boolean");
 
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -125,8 +146,14 @@ namespace MyEventApi.Migrations
                     b.Property<decimal>("FinalPrice")
                         .HasColumnType("numeric");
 
+                    b.Property<string>("FoodAllergies")
+                        .HasColumnType("text");
+
                     b.Property<bool>("HasDiscount")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("InstagramUser")
+                        .HasColumnType("text");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -141,7 +168,13 @@ namespace MyEventApi.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EventId");
+                    b.HasIndex("EventId")
+                        .HasDatabaseName("IX_Registrations_EventId");
+
+                    b.HasIndex("EventId", "Phone")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Registrations_EventId_Phone_Active")
+                        .HasFilter("\"Status\" <> 2");
 
                     b.ToTable("Registrations");
                 });

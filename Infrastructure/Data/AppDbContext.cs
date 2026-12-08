@@ -14,6 +14,7 @@ namespace MyEventApi.Infrastructure.Data
         public DbSet<RegistrationEntity> Registrations { get; set; }
         public DbSet<PaymentEntity> Payments { get; set; }
         public DbSet<EmailLogEntity> EmailLogs { get; set; }
+        public DbSet<FiorellaMemberEntity> FiorellaMembers { get; set; }
 
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
@@ -27,6 +28,26 @@ namespace MyEventApi.Infrastructure.Data
             modelBuilder.Entity<UserEntity>()
                 .HasIndex(u => u.Email)
                 .IsUnique();
+
+            modelBuilder.Entity<FiorellaMemberEntity>(entity =>
+            {
+                entity.HasKey(member => member.Phone);
+                entity.ToTable(table => table.HasCheckConstraint(
+                    "CK_FiorellaMembers_Phone_DigitsOnly",
+                    "\"Phone\" ~ '^[0-9]+$'"));
+                entity.Property(member => member.CreatedAt)
+                    .HasDefaultValueSql("CURRENT_TIMESTAMP");
+            });
+
+            modelBuilder.Entity<RegistrationEntity>()
+                .HasIndex(registration => new { registration.EventId, registration.Phone })
+                .IsUnique()
+                .HasDatabaseName("IX_Registrations_EventId_Phone_Active")
+                .HasFilter("\"Status\" <> 2");
+
+            modelBuilder.Entity<RegistrationEntity>()
+                .HasIndex(registration => registration.EventId)
+                .HasDatabaseName("IX_Registrations_EventId");
 
             // Decimal precision (evita warning do EF sobre precisão do PostgreSQL)
             modelBuilder.Entity<EventEntity>()

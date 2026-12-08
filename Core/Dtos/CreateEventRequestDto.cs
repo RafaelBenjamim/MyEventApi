@@ -1,4 +1,6 @@
-﻿namespace MyEventApi.Core.Dtos
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace MyEventApi.Core.Dtos
 {
     public class CreateEventRequestDto
     {
@@ -7,6 +9,7 @@
         public DateTime Date { get; set; }
         public decimal Price { get; set; }
         public int MaxAttendees { get; set; }
+        [Range(0, 100)]
         public decimal? DiscountPercentage { get; set; }
     }
 }

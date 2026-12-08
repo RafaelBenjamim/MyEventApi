@@ -20,6 +20,9 @@ namespace MyEventApi.Core.Entities
         public decimal DiscountPercentage { get; set; }
         public decimal FinalPrice { get; set; }
         public bool AgreedToTerms { get; set; }
+        public DateOnly? BirthDate { get; set; }
+        public string? InstagramUser { get; set; }
+        public string? FoodAllergies { get; set; }
 
 
         public EventEntity Event { get; set; } = null!;

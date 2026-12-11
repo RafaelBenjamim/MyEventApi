@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using MyEventApi.Core.Dtos;
 using MyEventApi.Core.Interfaces;
 
@@ -16,6 +17,7 @@ namespace MyEventApi.Controllers
         }
 
         [HttpPost("Webhook")]
+        [EnableRateLimiting("webhook")]
         public async Task<IActionResult> HandleWebhook(PaymentWebhookRequestDto webhook)
         {
             try

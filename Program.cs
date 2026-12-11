@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -10,6 +12,7 @@ using MyEventApi.Infrastructure.Repository;
 using MyEventApi.Infrastructure.Services;
 using Resend;
 using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +22,17 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 );
 
 builder.Services.AddControllers();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddFixedWindowLimiter("webhook", limiter =>
+    {
+        limiter.PermitLimit = 30;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+        limiter.AutoReplenishment = true;
+    });
+});
 
 builder.Services.AddCors(option =>
 {
@@ -130,6 +144,31 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("AllowFrontend");
+app.UseRateLimiter();
+
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+
+    context.Response.ContentType = "application/json";
+    context.Response.StatusCode = exception switch
+    {
+        UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
+        InvalidOperationException => StatusCodes.Status400BadRequest,
+        ArgumentException => StatusCodes.Status400BadRequest,
+        _ => StatusCodes.Status500InternalServerError
+    };
+
+    if (exception is not null && context.Response.StatusCode >= 500)
+        app.Logger.LogError(exception, "Erro não tratado ao processar a requisição.");
+
+    var message = context.Response.StatusCode == StatusCodes.Status500InternalServerError
+        ? "Ocorreu um erro interno."
+        : exception?.Message;
+
+    await context.Response.WriteAsJsonAsync(new { error = message });
+}));
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

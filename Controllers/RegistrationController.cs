@@ -45,6 +45,7 @@ namespace MyEventApi.Controllers
         }
 
         [HttpGet("event/{eventId}")]
+        [Microsoft.AspNetCore.Authorization.Authorize]
         public async Task<IActionResult> GetRegistrationsByEvent(Guid eventId)
         {
             try

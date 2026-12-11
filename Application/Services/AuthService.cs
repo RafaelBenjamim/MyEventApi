@@ -20,17 +20,26 @@ namespace MyEventApi.Application.Services
 
         public async Task<LoginResponseDto> Register(RegisterRequestDto request)
         {
-            var slugExists = await _storeRepository.SlugExists(request.StoreSlug);
+            if (request.Password.Length < 8)
+                throw new InvalidOperationException("A senha deve ter pelo menos 8 caracteres.");
+
+            var normalizedSlug = request.StoreSlug.Trim().ToLowerInvariant();
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+
+            var slugExists = await _storeRepository.SlugExists(normalizedSlug);
 
             if (slugExists)
-                throw new InvalidOperationException("Ja existe uma loja com esse nome");
+                throw new InvalidOperationException("Já existe uma loja com esse nome.");
+
+            if (await _userRepository.GetByEmail(normalizedEmail) is not null)
+                throw new InvalidOperationException("Já existe uma conta com este e-mail.");
 
             var store = new StoreEntity
             {
                 Id = Guid.NewGuid(),
                 Name = request.StoreName,
-                Slug = request.StoreSlug,
-                Email = request.Email,
+                Slug = normalizedSlug,
+                Email = normalizedEmail,
             };
 
             await _storeRepository.AddStore(store);
@@ -40,7 +49,7 @@ namespace MyEventApi.Application.Services
                 Id = Guid.NewGuid(),
                 StoreId = store.Id,
                 Name = request.UserName,
-                Email = request.Email,
+                Email = normalizedEmail,
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
             };
             await _userRepository.AddUser(user);
@@ -56,7 +65,7 @@ namespace MyEventApi.Application.Services
 
         public async Task<LoginResponseDto> Login(LoginRequestDto request)
         {
-            var user = await _userRepository.GetByEmail(request.Email);
+            var user = await _userRepository.GetByEmail(request.Email.Trim().ToLowerInvariant());
 
             if(user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
                 throw new UnauthorizedAccessException("Email ou senha inválidos");

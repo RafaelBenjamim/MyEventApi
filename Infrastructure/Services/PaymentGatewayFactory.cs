@@ -18,7 +18,7 @@ namespace MyEventApi.Infrastructure.Services
         {
             return provider switch
             {
-                EPaymentProvider.pagBank => _pagBank,
+                EPaymentProvider.pagBank => throw new InvalidOperationException("PagBank ainda não está disponível."),
                 EPaymentProvider.infinitePay => _infinitePay,
                 _ => throw new InvalidOperationException($"Provedor de pagamento não suportado: {provider}")
             };

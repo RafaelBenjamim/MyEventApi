@@ -12,14 +12,21 @@ namespace MyEventApi.Application.Services
         private readonly IEventRepository _eventRepository;
         private readonly IPaymentGatewayFactory _gatewayFactory;
         private readonly IStoreRepository _storeRepository;
+        private readonly ICurrentUserService _currentUserService;
 
 
-        public RegistrationService (IRegistrationRepository registrationRepository, IEventRepository eventRepository, IPaymentGatewayFactory gatewayFactory, IStoreRepository storeRepository)
+        public RegistrationService (
+            IRegistrationRepository registrationRepository,
+            IEventRepository eventRepository,
+            IPaymentGatewayFactory gatewayFactory,
+            IStoreRepository storeRepository,
+            ICurrentUserService currentUserService)
         {
             _registrationRepository = registrationRepository;
             _eventRepository = eventRepository;
             _gatewayFactory = gatewayFactory;
             _storeRepository = storeRepository;
+            _currentUserService = currentUserService;
         }
 
 
@@ -29,6 +36,12 @@ namespace MyEventApi.Application.Services
 
             if (eventEntity == null)
                 throw new InvalidOperationException("Evento não encontrado!");
+
+            if (!request.AgreedToTerms)
+                throw new InvalidOperationException("É necessário aceitar os termos para realizar a inscrição.");
+
+            if (eventEntity.Date <= DateTime.UtcNow)
+                throw new InvalidOperationException("Este evento não aceita novas inscrições.");
 
             var phone = Regex.Replace(request.Phone ?? string.Empty, @"\D", string.Empty);
             if (phone.Length is < 10 or > 15)
@@ -49,7 +62,9 @@ namespace MyEventApi.Application.Services
             if (store.PaymentProvider is null)
                 throw new InvalidOperationException("Esta loja ainda não configurou um método de pagamento.");
 
-             
+            if (store.PaymentProvider == EPaymentProvider.pagBank)
+                throw new InvalidOperationException("PagBank ainda não está disponível.");
+
 
             var hasDiscount = false;
             var finalPrice = eventEntity.Price;
@@ -81,16 +96,33 @@ namespace MyEventApi.Application.Services
                 throw new InvalidOperationException("Este telefone já possui uma inscrição ativa para este evento.");
 
             var gateway = _gatewayFactory.GetGateway(store.PaymentProvider.Value);
-            var charge = await gateway.CreateCharge(store, finalPrice, eventEntity.Title, registration.Id, request.Name, request.Email, request.Phone);
 
-            return new RegistrationResponseDto
+            try
             {
-                Id = registration.Id,
-                EventId = registration.EventId,
-                Name = registration.Name,
-                Status = registration.Status,
-                PaymentUrl = charge.PaymentUrl
-            };
+                var charge = await gateway.CreateCharge(
+                    store,
+                    finalPrice,
+                    eventEntity.Title,
+                    registration.Id,
+                    request.Name.Trim(),
+                    request.Email.Trim(),
+                    phone);
+
+                return new RegistrationResponseDto
+                {
+                    Id = registration.Id,
+                    EventId = registration.EventId,
+                    Name = registration.Name,
+                    Status = registration.Status,
+                    PaymentUrl = charge.PaymentUrl
+                };
+            }
+            catch
+            {
+                await _registrationRepository.CancelRegistration(registration.Id);
+                throw;
+            }
+
         }
         public async Task<ReturnRegistrationWithEventDto> GetConfirmationEvent(Guid id)
         {
@@ -112,12 +144,14 @@ namespace MyEventApi.Application.Services
 
         public async Task<List<UserRegistrationDto>> GetRegistrationsByEvent(Guid eventId)
         {
-            var registration = await    _registrationRepository.GetRegistrationsByEvent(eventId);
+            var eventEntity = await _eventRepository.GetById(eventId);
+            if (eventEntity is null)
+                throw new InvalidOperationException("Evento não encontrado.");
 
-            if(registration == null)
-                throw new InvalidOperationException("Esse evento ainda não possui nenhuma inscrição!");
-            
-            return registration;
+            if (eventEntity.StoreId != _currentUserService.GetStoreId())
+                throw new UnauthorizedAccessException("Você não tem acesso às inscrições deste evento.");
+
+            return await _registrationRepository.GetRegistrationsByEvent(eventId);
         }
     }
 }

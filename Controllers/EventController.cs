@@ -43,6 +43,7 @@ namespace MyEventApi.Controllers
         }
 
         [HttpPut("UpdateEvent/{eventId}")]
+        [Authorize]
         public async Task<IActionResult> UpdateEvent(Guid eventId, UpdateEventRequestDto request)
         {
             await _eventService.UpdateEvent(eventId, request);
@@ -50,6 +51,7 @@ namespace MyEventApi.Controllers
         }
 
         [HttpDelete("DeleteEvent/{eventId}")]
+        [Authorize]
         public async Task<IActionResult> DeleteEvent(Guid eventId)
         {
             await _eventService.DeleteEvent(eventId);

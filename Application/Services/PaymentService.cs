@@ -71,7 +71,7 @@ namespace MyEventApi.Application.Services
                 ConfirmedAt = DateTime.UtcNow
             };
 
-            var confirmed = await _paymentRepository.TryConfirmRegistrationPayment(registration.Id, payment);
+            var confirmed = await _paymentRepository.TryConfirmRegistrationPayment(registration.Id, registration.Phone, payment);
             if (!confirmed)
                 return;
 
@@ -79,15 +79,22 @@ namespace MyEventApi.Application.Services
             {
                 var FormatedDate = eventDetails.Date.ToString("dd/MM/yyyy", new System.Globalization.CultureInfo("pt-BR"));
 
-                await _emailService.SendPaymentConfirmation(
-                email: registration.Email,
+                try
+                {
+                    await _emailService.SendPaymentConfirmation(
+                    email: registration.Email,
                 name: registration.Name,
                 eventTitle: eventDetails.Title,
                 eventDate: FormatedDate,
                 eventLocation: eventDetails.Location ?? "A confirmar",
                 registrationId: registration.Id.ToString(),
-                eventPrice: registration.FinalPrice
-            );
+                    eventPrice: registration.FinalPrice
+                    );
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Falha no envio do e-mail de confirmação da inscrição {registration.Id}: {ex.Message}");
+                }
             }
 
         }

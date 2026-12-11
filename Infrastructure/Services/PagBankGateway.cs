@@ -9,12 +9,12 @@ namespace MyEventApi.Infrastructure.Services
     {
         public Task<PaymentChargeResult> CreateCharge(StoreEntity sotre, decimal amount, string description, Guid orderId, string customerName, string customerEmail, string customerPhone)
         {
-            throw new NotImplementedException("PagBank ainda não implementado.");
+            throw new InvalidOperationException("PagBank ainda não está disponível.");
         }
 
         public Task<PaymentVerificationResult> VerifyPayment(StoreEntity store, PaymentWebhookRequestDto request)
         {
-            throw new NotImplementedException("A validação de pagamentos PagBank ainda não foi implementada.");
+            throw new InvalidOperationException("PagBank ainda não está disponível.");
         }
     }
 }

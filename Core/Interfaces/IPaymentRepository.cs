@@ -4,6 +4,6 @@ namespace MyEventApi.Core.Interfaces
 {
     public interface IPaymentRepository
     {
-        Task<bool> TryConfirmRegistrationPayment(Guid registrationId, PaymentEntity payment);
+        Task<bool> TryConfirmRegistrationPayment(Guid registrationId, string memberPhone, PaymentEntity payment);
     }
 }

@@ -16,7 +16,7 @@ namespace MyEventApi.Infrastructure.Repository
             _appDbContext = appDbContext;
         }
 
-        public async Task<bool> TryConfirmRegistrationPayment(Guid registrationId, PaymentEntity payment)
+        public async Task<bool> TryConfirmRegistrationPayment(Guid registrationId, string memberPhone, PaymentEntity payment)
         {
             await using var transaction = await _appDbContext.Database.BeginTransactionAsync();
             var registration = await _appDbContext.Registrations.FirstOrDefaultAsync(item =>
@@ -28,6 +28,11 @@ namespace MyEventApi.Infrastructure.Repository
 
             registration.Status = ERegistrationStatus.Confirmed;
             await _appDbContext.Payments.AddAsync(payment);
+
+            await _appDbContext.Database.ExecuteSqlInterpolatedAsync($@"
+                INSERT INTO ""FiorellaMembers"" (""Phone"", ""CreatedAt"")
+                VALUES ({memberPhone}, {DateTime.UtcNow})
+                ON CONFLICT (""Phone"") DO NOTHING");
 
             try
             {

@@ -23,6 +23,12 @@ namespace MyEventApi.Application.Services
         {
             var storeId = _currentUserService.GetStoreId();
 
+            if (request.Date < DateTime.UtcNow)
+                throw new InvalidOperationException("A data do evento não pode estar no passado.");
+
+            if (request.Price < 0)
+                throw new InvalidOperationException("O preço não pode ser negativo.");
+
             var eventEntity = new EventEntity
             {
                 Id = Guid.NewGuid(),
@@ -98,6 +104,16 @@ namespace MyEventApi.Application.Services
             if (eventEntity is null)
                 throw new InvalidOperationException("Evento não encontrado.");
 
+            if (eventEntity.StoreId != _currentUserService.GetStoreId())
+                throw new UnauthorizedAccessException("Você não tem acesso a este evento.");
+
+            var activeRegistrations = eventEntity.Registrations.Count(r => r.Status != ERegistrationStatus.Cancelled);
+            if (request.MaxAttendees < activeRegistrations)
+                throw new InvalidOperationException("A capacidade não pode ser menor que o número de inscrições atuais.");
+
+            if (request.Date < DateTime.UtcNow)
+                throw new InvalidOperationException("A data do evento não pode estar no passado.");
+
             eventEntity.Title = request.Title;
             eventEntity.Description = request.Description;
             eventEntity.Date = DateTime.SpecifyKind(request.Date, DateTimeKind.Utc);
@@ -115,6 +131,9 @@ namespace MyEventApi.Application.Services
             var eventEntity = await _eventRepository.GetById(eventId);
             if (eventEntity is null)
                 throw new InvalidOperationException("Evento não encontrado.");
+
+            if (eventEntity.StoreId != _currentUserService.GetStoreId())
+                throw new UnauthorizedAccessException("Você não tem acesso a este evento.");
 
             await _eventRepository.DeleteEvent(eventId);
         }

@@ -13,5 +13,6 @@ namespace MyEventApi.Core.Interfaces
         Task<RegistrationEntity> GetbyIdWithEvent(Guid id);
         Task<List<UserRegistrationDto>> GetRegistrationsByEvent(Guid Id);
         Task<bool> IsMemberFiorellaByPhone(string phone);
+        Task<bool> CancelRegistration(Guid registrationId);
     }
 }

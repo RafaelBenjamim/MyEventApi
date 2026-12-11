@@ -29,12 +29,19 @@ namespace MyEventApi.Infrastructure.Repository
 
         public async Task<EventEntity> GetCurrentBySlug(string storeSlug)
         {
-            return await _context.Events.Include(e => e.Registrations).Where(e => e.Store.Slug == storeSlug).OrderByDescending(e => e.Date).FirstOrDefaultAsync();
+            var now = DateTime.UtcNow;
+            return await _context.Events
+                .Include(e => e.Registrations)
+                .Where(e => e.Store.Slug == storeSlug && e.Date >= now)
+                .OrderBy(e => e.Date)
+                .FirstOrDefaultAsync();
         }
 
         public async Task<EventEntity> GetById(Guid id)
         {
-            return await _context.Events.FirstOrDefaultAsync(e => e.Id == id);
+            return await _context.Events
+                .Include(e => e.Registrations)
+                .FirstOrDefaultAsync(e => e.Id == id);
         }
 
         public async Task<IEnumerable<EventEntity>> GetAllEventsByStore(string storeSlug)

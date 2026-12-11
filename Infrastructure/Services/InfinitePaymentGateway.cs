@@ -87,6 +87,7 @@ namespace MyEventApi.Infrastructure.Services
 
             if (string.IsNullOrWhiteSpace(request.OrderNsu) ||
                 string.IsNullOrWhiteSpace(request.TransactionNsu) ||
+                string.IsNullOrWhiteSpace(request.InvoiceSlug) ||
                 string.IsNullOrWhiteSpace(request.ReceiptUrl))
                 throw new InvalidOperationException("O webhook não contém os identificadores necessários para validar o pagamento.");
 
@@ -95,6 +96,7 @@ namespace MyEventApi.Infrastructure.Services
                 handle = store.InfinitePayHandle,
                 order_nsu = request.OrderNsu,
                 transaction_nsu = request.TransactionNsu,
+                slug = request.InvoiceSlug,
                 receipt_url = request.ReceiptUrl
             };
 
